@@ -462,6 +462,45 @@ public class ReflLogger {
 		}
 	}
 	
+	/**
+	 * Called by the instrumented method Objects.requireNonNullElse, see MethodHandleInvokeTransformation.
+	 * @param handle the method handle about to be invoked, or any other object if the application itself calls the method
+	 * @param firstArgument the first argument of the invocation; null if there is none or if it is primitive
+	 */
+	public static void methodHandleInvoke(Object handle, Object firstArgument) {
+		if(!(handle instanceof java.lang.invoke.MethodHandle)) return;
+		if(isReentrant()) return;
+		try {
+			StackTraceElement frame = getInvokingFrame();
+			if(frame==null) return;
+			for (MethodHandleTargets.Target t : MethodHandleTargets.of((java.lang.invoke.MethodHandle) handle)) {
+				Class<?> declaringClass = t.declaringClass;
+				if(t.isVirtual && t.isDirect && declaringClass.isInstance(firstArgument)) {
+					declaringClass = findImplementingClass(firstArgument.getClass(), t);
+				}
+				logAndIncrementTargetMethodEntry(frame.getClassName()+"."+frame.getMethodName(),frame.getLineNumber(),Kind.MethodHandleInvoke,
+					tryGetHiddenHashedName(declaringClass),getTypeName(t.returnType),t.name,true,classesToTypeNames(t.paramTypes));
+			}
+		} catch (Exception e) {
+			e.printStackTrace();
+		} finally {
+			leavingReflectionAPI();
+		}
+	}
+
+	/** Resolves the virtual call of t on a receiver of the given class; returns t's own class if there is no override. */
+	private static Class<?> findImplementingClass(Class<?> receiverClass, MethodHandleTargets.Target t) {
+		for (Class<?> c = receiverClass; c!=null && c!=t.declaringClass; c = c.getSuperclass()) {
+			try {
+				Method m = c.getDeclaredMethod(t.name, t.paramTypes);
+				if(m.getReturnType()==t.returnType && !Modifier.isStatic(m.getModifiers()) && !Modifier.isPrivate(m.getModifiers())) return c;
+			} catch(NoSuchMethodException e) {
+				//continue with super class
+			}
+		}
+		return t.declaringClass;
+	}
+
    public static void arrayNewInstance(Class<?> componentType, int dimension) {
 		arrayMultiNewInstance(componentType, dimension);
     }

@@ -33,6 +33,7 @@ public enum Kind {
 	MethodGetModifiers("Method.getModifiers"),
 	MethodToGenericString("Method.toGenericString"),
 	MethodToString("Method.toString"),
+	MethodHandleInvoke("MethodHandle.invoke"),
 	ArrayNewInstance("Array.newInstance"),
 	FieldSet("Field.set*"),
 	FieldGet("Field.get*"),
