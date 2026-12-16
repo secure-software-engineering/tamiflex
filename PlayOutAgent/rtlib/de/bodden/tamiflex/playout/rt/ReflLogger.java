@@ -410,6 +410,13 @@ public class ReflLogger {
 			return;		
 		}
 		
+		// Method.invoke is logged before the JDK checks the receiver. It rejects a receiver that is null or
+		// of a wrong type, so the target is not called in this case.
+		if(methodKind==Kind.MethodInvoke && !Modifier.isStatic(m.getModifiers()) && !m.getDeclaringClass().isInstance(receiver)) {
+			leavingReflectionAPI();
+			return;
+		}
+
         // Look at POA/transformation/method/* for clear understanding, only when the reflection call made is
         // Kind.MethodInvoke for a non-static method is the "receiver" field not null and it makes sense to log
         // the accurate receiver class
