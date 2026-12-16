@@ -601,22 +601,33 @@ public class ReflLogger {
 	 * but we want to return the invoking frame, hence two frames above.)
 	 */
 	private static StackTraceElement getInvokingFrame() {
-		StackTraceElement[] stackTrace = new Exception().getStackTrace();
-		StackTraceElement outerFrame = null;		
-		boolean outside = false;
-		for (StackTraceElement frame : stackTrace) {
-			String c = frame.getClassName();
-			if(!outside) {
-				if (!c.equals(ReflLogger.class.getName())) {
-					outside = true;
-					continue;
+		StackWalker.StackFrame frame = InvokingFrameFinder.WALKER.walk(InvokingFrameFinder.INSTANCE);
+		return frame == null ? null : frame.toStackTraceElement();
+	}
+
+	/**
+	 * Visits only the few topmost stack frames, instead of creating a full stack trace.
+	 * Not a lambda, as this class runs inside of instrumented JDK code.
+	 */
+	private static final class InvokingFrameFinder
+			implements java.util.function.Function<java.util.stream.Stream<StackWalker.StackFrame>, StackWalker.StackFrame> {
+
+		static final InvokingFrameFinder INSTANCE = new InvokingFrameFinder();
+
+		// By default, a StackWalker leaves out frames of the reflection API, e.g. Method.invoke.
+		// Throwable.getStackTrace() contains them, and getInvokingFrame() must count them.
+		static final StackWalker WALKER = StackWalker.getInstance(StackWalker.Option.SHOW_REFLECT_FRAMES);
+
+		@Override
+		public StackWalker.StackFrame apply(java.util.stream.Stream<StackWalker.StackFrame> frames) {
+			java.util.Iterator<StackWalker.StackFrame> it = frames.iterator();
+			while (it.hasNext()) {
+				if (!it.next().getClassName().equals(ReflLogger.class.getName())) {
+					return it.hasNext() ? it.next() : null;
 				}
-			} else {
-				outerFrame = frame;
-				break;
 			}
+			return null;
 		}
-		return outerFrame;
 	}
 	
 	public static synchronized void writeLogfileToDisk(boolean verbose, int newClasses) {
