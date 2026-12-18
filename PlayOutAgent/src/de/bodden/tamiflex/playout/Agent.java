@@ -13,6 +13,7 @@ package de.bodden.tamiflex.playout;
 import de.bodden.tamiflex.normalizer.Hasher;
 import de.bodden.tamiflex.playout.rt.ReflLogger;
 import de.bodden.tamiflex.playout.rt.ShutdownStatus;
+import de.bodden.tamiflex.playout.transformation.invoke.MethodHandleInvokeTransformation;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -25,8 +26,11 @@ import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.jar.JarFile;
 
 public class Agent {
@@ -116,11 +120,18 @@ public class Agent {
     // All reflection calls to be monitored are sent to this class
     ReflLogger.setLogFile(logFile);
 
+    openJavaLangInvoke(inst);
+
     // For logging reflection calls made by the program under observation
     if (!transformations.isEmpty()) instrumentClassesForLogging(inst);
 
     // For dumping classes which will be loaded down the line
     inst.addTransformer(classDumper, CAN_RETRANSFORM);
+
+    // After the classDumper, which shall dump the classes without the inserted calls
+    if (transformations.contains(MethodHandleInvokeTransformation.class.getName())) {
+      inst.addTransformer(new MethodHandleCallSites(), CAN_RETRANSFORM);
+    }
 
     final boolean verboseOutput = verbose;
     Runtime.getRuntime()
@@ -275,6 +286,17 @@ public class Agent {
       }
     }
     inst.removeTransformer(classDumper);
+  }
+
+  /** Lets the runtime library look into method handles. */
+  private static void openJavaLangInvoke(Instrumentation inst) {
+    inst.redefineModule(
+        Object.class.getModule(),
+        Collections.emptySet(),
+        Collections.emptyMap(),
+        Map.of("java.lang.invoke", Set.of(ReflLogger.class.getModule())),
+        Collections.emptySet(),
+        Collections.emptyMap());
   }
 
   private static void instrumentClassesForLogging(Instrumentation inst)
