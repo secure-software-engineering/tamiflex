@@ -15,8 +15,6 @@ import static org.objectweb.asm.Opcodes.ALOAD;
 import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.GETSTATIC;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
-import static org.objectweb.asm.Opcodes.IRETURN;
-import static org.objectweb.asm.Opcodes.RETURN;
 
 import de.bodden.tamiflex.playout.rt.Kind;
 import org.objectweb.asm.MethodVisitor;
@@ -39,9 +37,14 @@ public class MethodInvokeTransformation extends AbstractMethodTransformation {
   protected MethodVisitor getMethodVisitor(MethodVisitor parent) {
     return new MethodVisitor(ASM9, parent) {
 
+      // Log right before the JDK passes the call on to the target method, hence after its access
+      // checks. Logging when invoke() returns would miss each target that does not return normally,
+      // e.g. the main method of a server, or a target that calls System.exit or throws an
+      // exception.
       @Override
-      public void visitInsn(int opcode) {
-        if (IRETURN <= opcode && opcode <= RETURN) {
+      public void visitMethodInsn(
+          int opcode, String owner, String name, String descriptor, boolean isInterface) {
+        if (name.equals("invoke") && owner.endsWith("/reflect/MethodAccessor")) {
           super.visitVarInsn(ALOAD, 1); // Load designated receiver
           super.visitVarInsn(ALOAD, 0); // Load Method instance
           super.visitFieldInsn(
@@ -56,7 +59,7 @@ public class MethodInvokeTransformation extends AbstractMethodTransformation {
               "(Ljava/lang/Object;Ljava/lang/reflect/Method;Lde/bodden/tamiflex/playout/rt/Kind;)V",
               false);
         }
-        super.visitInsn(opcode);
+        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
       }
     };
   }
