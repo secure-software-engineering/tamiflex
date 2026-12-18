@@ -57,6 +57,8 @@
                     <version>${javadoc.plugin.version}</version>
                     <configuration>
                         <doclint>none</doclint>
+                        <!-- highest release of any module, as "aggregate" documents all of them at once -->
+                        <release>21</release>
                     </configuration>
                 </plugin>
             </plugins>
